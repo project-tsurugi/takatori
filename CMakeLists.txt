@@ -22,6 +22,7 @@ if (FORCE_INSTALL_RPATH)
     message(DEPRECATION "FORCE_INSTALL_RPATH is obsoleted")
 endif (FORCE_INSTALL_RPATH)
 
+option(ENABLE_STACK_GUARD "enable the stack guard (run_with_stack_guard() runs the function on an isolated stack)" ON)
 option(ENABLE_COVERAGE "enable coverage on debug build" OFF)
 
 include(GNUInstallDirs)
@@ -43,7 +44,7 @@ set(Boost_USE_MULTITHREADED ON)
 set(Boost_USE_STATIC_RUNTIME OFF)
 find_package(Boost 1.65
     COMPONENTS container
-    OPTIONAL_COMPONENTS stacktrace_backtrace stacktrace_basic
+    OPTIONAL_COMPONENTS context stacktrace_backtrace stacktrace_basic
     REQUIRED)
 if(Boost_STACKTRACE_BACKTRACE_FOUND
    AND (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang"))
@@ -52,6 +53,15 @@ elseif(Boost_STACKTRACE_BASIC_FOUND)
     set(boost_stacktrace_component stacktrace_basic)
 else()
     message(FATAL_ERROR "No usable Boost stacktrace component")
+endif()
+
+if(ENABLE_STACK_GUARD AND Boost_VERSION_STRING VERSION_LESS "1.67.0")
+    # the stack guard requires fiber of Boost.Context, which is available since Boost 1.67
+    message(WARNING "the stack guard is disabled, because it requires Boost 1.67 or later")
+    set(ENABLE_STACK_GUARD OFF)
+endif()
+if(ENABLE_STACK_GUARD AND NOT Boost_CONTEXT_FOUND)
+    message(FATAL_ERROR "the stack guard requires Boost.Context (or set ENABLE_STACK_GUARD=OFF)")
 endif()
 
 find_package(Doxygen

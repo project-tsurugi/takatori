@@ -16,7 +16,7 @@ git submodule update --init --recursive
 ```dockerfile
 FROM ubuntu:22.04
 
-RUN apt update -y && apt install -y git build-essential cmake ninja-build libboost-container-dev libboost-stacktrace-dev libicu-dev flex bison
+RUN apt update -y && apt install -y git build-essential cmake ninja-build libboost-container-dev libboost-context-dev libboost-stacktrace-dev libicu-dev flex bison
 ```
 
 optional packages:
@@ -75,6 +75,7 @@ available options:
 * `-DBUILD_TESTS=OFF` - don't build test programs
 * `-DBUILD_DOCUMENTS=OFF` - don't build documents by doxygen
 * `-DBUILD_STRICT=OFF` - don't treat compile warnings as build errors
+* `-DENABLE_STACK_GUARD=OFF` - disable the stack guard (`run_with_stack_guard()` invokes the function on the current stack). It is also disabled if Boost is older than 1.67
 
 ### install
 

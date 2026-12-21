@@ -247,6 +247,7 @@ add_library(takatori
     takatori/util/assertion.cpp
     takatori/util/exception.cpp
     takatori/util/fail.cpp
+    takatori/util/stack_guard.cpp
     takatori/util/string_builder.cpp
 )
 
@@ -265,6 +266,15 @@ target_link_libraries(takatori
     PRIVATE ICU::i18n
     PRIVATE ICU::io
 )
+
+if (ENABLE_STACK_GUARD)
+    target_link_libraries(takatori
+        PRIVATE Boost::context
+    )
+    target_compile_definitions(takatori
+        PRIVATE TAKATORI_ENABLE_STACK_GUARD
+    )
+endif()
 
 # FIXME: move to common core module
 target_compile_definitions(takatori
