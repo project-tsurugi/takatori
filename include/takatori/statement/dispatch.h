@@ -26,6 +26,7 @@
 #include "extension.h"
 
 #include <takatori/util/callback.h>
+#include <takatori/util/stack_guard.h>
 
 namespace takatori::statement {
 
@@ -34,6 +35,7 @@ namespace impl {
 
 template<class Callback, class E, class... Args>
 inline auto dispatch_statement(Callback&& callback, E&& statement, Args&&... args) {
+    ::takatori::util::check_stack_guard();
     switch (statement.kind()) {
         case execute::tag: return util::polymorphic_callback<execute>(std::forward<Callback>(callback), std::forward<E>(statement), std::forward<Args>(args)...);
         case write::tag: return util::polymorphic_callback<write>(std::forward<Callback>(callback), std::forward<E>(statement), std::forward<Args>(args)...);

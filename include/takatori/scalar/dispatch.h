@@ -33,6 +33,7 @@
 #include "extension.h"
 
 #include <takatori/util/callback.h>
+#include <takatori/util/stack_guard.h>
 
 namespace takatori::scalar {
 
@@ -42,6 +43,7 @@ namespace impl {
 /// @private
 template<class Callback, class E, class... Args>
 inline auto dispatch_expression(Callback&& callback, E&& expression, Args&&... args) {
+    ::takatori::util::check_stack_guard();
     switch (expression.kind()) {
         case immediate::tag: return util::polymorphic_callback<immediate>(std::forward<Callback>(callback), std::forward<E>(expression), std::forward<Args>(args)...);
         case variable_reference::tag: return util::polymorphic_callback<variable_reference>(std::forward<Callback>(callback), std::forward<E>(expression), std::forward<Args>(args)...);

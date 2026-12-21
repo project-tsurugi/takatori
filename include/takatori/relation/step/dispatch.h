@@ -30,6 +30,7 @@
 
 #include <takatori/util/exception.h>
 #include <takatori/util/callback.h>
+#include <takatori/util/stack_guard.h>
 #include <takatori/util/string_builder.h>
 
 namespace takatori::relation::step {
@@ -49,6 +50,7 @@ namespace impl {
 /// @private
 template<class Callback, class E, class... Args>
 inline auto dispatch_expression(Callback&& callback, E&& object, Args&&... args) {
+    ::takatori::util::check_stack_guard();
     switch (object.kind()) {
         case find::tag: return util::polymorphic_callback<find>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
         case scan::tag: return util::polymorphic_callback<scan>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);

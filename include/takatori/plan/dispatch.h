@@ -15,6 +15,7 @@
 
 #include <takatori/util/exception.h>
 #include <takatori/util/callback.h>
+#include <takatori/util/stack_guard.h>
 #include <takatori/util/string_builder.h>
 
 namespace takatori::plan {
@@ -34,6 +35,7 @@ namespace impl {
 /// @private
 template<class Callback, class E, class... Args>
 inline auto dispatch_step(Callback&& callback, E&& object, Args&&... args) {
+    ::takatori::util::check_stack_guard();
     switch (object.kind()) {
         case process::tag: return util::polymorphic_callback<process>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
         case forward::tag: return util::polymorphic_callback<forward>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);

@@ -22,6 +22,7 @@
 #include "extension.h"
 
 #include <takatori/util/callback.h>
+#include <takatori/util/stack_guard.h>
 
 namespace takatori::value {
 
@@ -40,6 +41,7 @@ namespace takatori::value {
  */
 template<class Callback, class... Args>
 inline auto dispatch(Callback&& callback, data const& object, Args&&... args) {
+    ::takatori::util::check_stack_guard();
     switch (object.kind()) {
         case unknown::tag: return util::polymorphic_callback<unknown>(std::forward<Callback>(callback), object, std::forward<Args>(args)...);
         case boolean::tag: return util::polymorphic_callback<boolean>(std::forward<Callback>(callback), object, std::forward<Args>(args)...);

@@ -143,6 +143,7 @@ add_test_executable(takatori/statement/drop_index_statement_test.cpp)
 add_test_executable(takatori/statement/drop_partition_statement_test.cpp)
 add_test_executable(takatori/statement/empty_statement_test.cpp)
 add_test_executable(takatori/statement/extension_statement_test.cpp)
+add_test_executable(takatori/statement/statement_dispatch_test.cpp)
 add_test_executable(takatori/statement/create_foreign_catalog_statement_test.cpp)
 add_test_executable(takatori/statement/drop_foreign_catalog_statement_test.cpp)
 
