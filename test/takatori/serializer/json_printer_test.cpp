@@ -1,5 +1,7 @@
 #include <takatori/serializer/json_printer.h>
 
+#include <functional>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -257,6 +259,79 @@ TEST_F(json_printer_test, array_value_multiple) {
     printer.integer(3);
     printer.array_end();
     EXPECT_EQ(buf.str(), "[1,2,3]");
+}
+
+TEST_F(json_printer_test, max_output_size) {
+    // each output is accepted just at its size, and rejected at any smaller size
+    for (auto&& print : std::vector<std::function<void(json_printer&)>> {
+            [](auto& p) { p.string("Hello"); },
+            [](auto& p) { p.string("\"\n\x7f\u3042\xff"); },
+            [](auto& p) { p.integer(-100); },
+            [](auto& p) { p.unsigned_integer(100); },
+            [](auto& p) { p.binary_float(1.25); },
+            [](auto& p) { p.number(decimal::triple { "1.25" }); },
+            [](auto& p) { p.boolean(true); },
+            [](auto& p) { p.boolean(false); },
+            [](auto& p) { p.pointer(nullptr); },
+            [](auto& p) { static int target; p.enable_pointer_index(false); p.pointer(&target); },
+            [](auto& p) { p.struct_begin(); p.struct_end(); },
+            [](auto& p) { p.array_begin(); p.integer(1); p.integer(2); p.array_end(); },
+            [](auto& p) {
+                p.enable_null_if_absent(true);
+                p.struct_begin();
+                p.property_begin("a");
+                p.integer(1);
+                p.property_end();
+                p.property_begin("b");
+                p.property_end();
+                p.struct_end();
+            },
+            // the size is the total of the top level values
+            [](auto& p) { p.integer(1); p.integer(2); },
+    }) {
+        std::ostringstream unlimited;
+        json_printer p0 { unlimited };
+        print(p0);
+        auto size = unlimited.str().size();
+
+        std::ostringstream enough;
+        json_printer p1 { enough, size };
+        EXPECT_NO_THROW(print(p1)) << unlimited.str();
+        EXPECT_EQ(enough.str(), unlimited.str());
+
+        for (std::size_t limit = 0; limit < size; ++limit) {
+            std::ostringstream less;
+            json_printer p2 { less, limit };
+            EXPECT_THROW(print(p2), json_printer_limit_error) << unlimited.str() << " limit=" << limit;
+        }
+    }
+}
+
+TEST_F(json_printer_test, max_output_size_existing_contents) {
+    // only the output of the printer is counted
+    buf << "0123456789";
+    json_printer printer { buf, 1 };
+    EXPECT_NO_THROW(printer.integer(1));
+    EXPECT_EQ(buf.str(), "01234567891");
+}
+
+TEST_F(json_printer_test, max_output_size_stream_exceptions) {
+    // the exception is the same even if the printing target enables its own exceptions
+    buf.exceptions(std::ios_base::badbit | std::ios_base::failbit);
+    json_printer printer { buf, 1 };
+    EXPECT_NO_THROW(printer.integer(1));
+    EXPECT_THROW(printer.integer(2), json_printer_limit_error);
+}
+
+TEST_F(json_printer_test, max_output_size_same_format) {
+    // the limit does not change the format
+    std::ostringstream unlimited;
+    unlimited << std::setprecision(12);
+    json_printer { unlimited }.binary_float(1.23456789);
+
+    buf << std::setprecision(12);
+    json_printer { buf, 100 }.binary_float(1.23456789);
+    EXPECT_EQ(buf.str(), unlimited.str());
 }
 
 TEST_F(json_printer_test, top_value_multiple) {

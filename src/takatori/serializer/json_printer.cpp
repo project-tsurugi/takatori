@@ -1,5 +1,10 @@
 #include <takatori/serializer/json_printer.h>
 
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <streambuf>
+#include <string>
 #include <string_view>
 #include <vector>
 #include <unordered_map>
@@ -108,12 +113,74 @@ constexpr bool is_plain(std::uint32_t code_point) noexcept {
     return !control && code_point != '"' && code_point != '\\';
 }
 
+// Forwards the output to the destination, and throws json_printer_limit_error instead of exceeding the maximum size.
+// The destination reports its own failures (by its state, or exceptions if enabled),
+// in the same way as printing to it directly.
+class limited_streambuf : public std::streambuf {
+public:
+    explicit limited_streambuf(std::ostream& destination, std::size_t max_output_size) noexcept :
+        destination_ { destination },
+        max_output_size_ { max_output_size },
+        rest_ { max_output_size }
+    {}
+
+protected:
+    std::streamsize xsputn(char const* data, std::streamsize size) override {
+        consume(static_cast<std::size_t>(size));
+        destination_.write(data, size);
+        return size;
+    }
+
+    int_type overflow(int_type c) override {
+        if (!traits_type::eq_int_type(c, traits_type::eof())) {
+            consume(1);
+            destination_.put(traits_type::to_char_type(c));
+        }
+        return traits_type::not_eof(c);
+    }
+
+private:
+    std::ostream& destination_;
+    std::size_t max_output_size_;
+    std::size_t rest_;
+
+    void consume(std::size_t size) {
+        if (size > rest_) {
+            throw_exception(json_printer_limit_error(
+                    "JSON output exceeds the maximum size: " + std::to_string(max_output_size_) + " bytes"));
+        }
+        rest_ -= size;
+    }
+};
+
+// Owns an output stream which prints to the destination through limited_streambuf.
+class limited_ostream_holder {
+public:
+    explicit limited_ostream_holder(std::ostream& destination, std::size_t max_output_size) :
+        buffer_ { destination, max_output_size },
+        stream_ { &buffer_ }
+    {
+        stream_.copyfmt(destination);
+        // otherwise, the stream discards the exceptions from the buffer
+        stream_.exceptions(std::ios_base::badbit);
+    }
+
+    [[nodiscard]] std::ostream& stream() noexcept {
+        return stream_;
+    }
+
+private:
+    limited_streambuf buffer_;
+    std::ostream stream_;
+};
+
 } // namespace
 
 class json_printer::impl {
 public:
-    explicit impl(std::ostream& out)
-        : out_(out)
+    explicit impl(std::ostream& out, std::optional<size_type> max_output_size) :
+        limited_out_ { max_output_size ? std::make_unique<limited_ostream_holder>(out, *max_output_size) : nullptr },
+        out_ { limited_out_ ? limited_out_->stream() : out }
     {
         state_stack_.emplace_back();
     }
@@ -209,6 +276,7 @@ public:
     }
 
 private:
+    std::unique_ptr<limited_ostream_holder> limited_out_; // empty if the output size is unlimited
     std::ostream& out_;
     std::unordered_map<void const*, std::size_t> pointers_;
     std::vector<json_state> state_stack_;
@@ -324,8 +392,8 @@ private:
     }
 };
 
-json_printer::json_printer(std::ostream& out)
-    : impl_(std::allocate_shared<impl>(std::allocator<impl> {}, out))
+json_printer::json_printer(std::ostream& out, std::optional<size_type> max_output_size) :
+    impl_ { std::allocate_shared<impl>(std::allocator<impl> {}, out, max_output_size) }
 {}
 
 void json_printer::string(std::string_view value) {
