@@ -1,11 +1,13 @@
 #include <takatori/serializer/json_printer.h>
 
+#include <string_view>
 #include <vector>
 #include <unordered_map>
 
-#include <takatori/util/exception.h>
+#include <cstddef>
+#include <cstdint>
 
-#include <takatori/util/iomanip_util.h>
+#include <takatori/util/exception.h>
 
 namespace takatori::serializer {
 
@@ -54,6 +56,57 @@ private:
     std::string_view property_name_ {};
     std::size_t entry_count_ {};
 };
+
+struct utf8_character {
+    std::uint32_t code_point {};
+    std::size_t length {};
+};
+
+// decodes the first character of the non-empty string,
+// or returns length = 0 if the string does not start with a valid UTF-8 sequence (RFC 3629).
+constexpr utf8_character decode_utf8(std::string_view value) noexcept {
+    auto head = static_cast<unsigned char>(value.front());
+    if (head < 0x80U) {
+        return { head, 1 };
+    }
+
+    utf8_character result {};
+    std::uint32_t min_code_point {}; // to reject overlong sequences
+    if ((head & 0xe0U) == 0xc0U) {
+        result = { head & 0x1fU, 2 };
+        min_code_point = 0x80U;
+    } else if ((head & 0xf0U) == 0xe0U) {
+        result = { head & 0x0fU, 3 };
+        min_code_point = 0x800U;
+    } else if ((head & 0xf8U) == 0xf0U) {
+        result = { head & 0x07U, 4 };
+        min_code_point = 0x1'0000U;
+    } else {
+        return {};
+    }
+
+    if (value.size() < result.length) {
+        return {};
+    }
+    for (auto c : value.substr(1, result.length - 1)) {
+        auto uc = static_cast<unsigned char>(c);
+        if ((uc & 0xc0U) != 0x80U) {
+            return {};
+        }
+        result.code_point = (result.code_point << 6U) | (uc & 0x3fU);
+    }
+
+    bool surrogate = 0xd800U <= result.code_point && result.code_point <= 0xdfffU;
+    if (result.code_point < min_code_point || result.code_point > 0x10'ffffU || surrogate) {
+        return {};
+    }
+    return result;
+}
+
+constexpr bool is_plain(std::uint32_t code_point) noexcept {
+    bool control = code_point < 0x20U || (0x7fU <= code_point && code_point <= 0x9fU);
+    return !control && code_point != '"' && code_point != '\\';
+}
 
 } // namespace
 
@@ -220,28 +273,54 @@ private:
 
     void print_string(std::string_view value) {
         out_ << '"';
-        for (auto c : value) {
-            auto uc = static_cast<unsigned char>(c);
-            switch (c) {
-                case '\n': out_ << "\\n"; break;
-                case '\r': out_ << "\\r"; break;
-                case '\t': out_ << "\\t"; break;
-                case '\\': out_ << "\\\\"; break;
-                case '"': out_ << "\\\""; break;
-                default: {
-                    if (uc < 0x20 || uc > 0xf7) {
-                        util::instant_fill filler { out_, '0' };
-                        out_ << "\\\\x"
-                             << std::hex << std::setw(2) << static_cast<unsigned int>(uc)
-                             << std::dec;
-                    } else {
-                        out_.put(c);
-                    }
-                    break;
-                }
+        std::size_t plain_size = 0; // the number of leading bytes which can be printed as is
+        while (plain_size < value.size()) {
+            auto [code_point, length] = decode_utf8(value.substr(plain_size));
+            if (length != 0 && is_plain(code_point)) {
+                plain_size += length;
+                continue;
+            }
+
+            out_ << value.substr(0, plain_size);
+            value.remove_prefix(plain_size);
+            plain_size = 0;
+            if (length != 0) {
+                print_escaped_character(code_point);
+                value.remove_prefix(length);
+            } else {
+                print_invalid_byte(value.front());
+                value.remove_prefix(1);
             }
         }
-        out_ << '"';
+        out_ << value << '"';
+    }
+
+    void print_escaped_character(std::uint32_t code_point) {
+        switch (code_point) {
+            case '\n': out_ << "\\n"; break;
+            case '\r': out_ << "\\r"; break;
+            case '\t': out_ << "\\t"; break;
+            case '\\': out_ << "\\\\"; break;
+            case '"': out_ << "\\\""; break;
+            default:
+                // only control characters (up to U+009F) reach here: the others are printed as is
+                out_ << "\\u";
+                print_hex(code_point, 4);
+                break;
+        }
+    }
+
+    void print_invalid_byte(char c) {
+        // escapes the backslash too, because JSON has no escape sequences for bytes
+        out_ << "\\\\x";
+        print_hex(static_cast<unsigned char>(c), 2);
+    }
+
+    void print_hex(std::uint32_t value, std::size_t width) {
+        constexpr std::string_view digits { "0123456789abcdef" };
+        for (std::size_t i = width; i > 0; --i) {
+            out_ << digits[(value >> ((i - 1) * 4U)) & 0x0fU];
+        }
     }
 };
 

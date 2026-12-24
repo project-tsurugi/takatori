@@ -12,6 +12,11 @@ namespace takatori::serializer {
  * @brief an implementation of object_acceptor that print data as JSON format.
  * @details If multiple values are passed to top level input,
  *      this will separate with a LF character.
+ *
+ *      The strings (including property names) are treated as UTF-8, and always printed as valid JSON strings.
+ *      Control characters (U+0000-U+001F and U+007F-U+009F) are escaped.
+ *      Each byte which is not a part of valid UTF-8 sequences is printed as `\\xHH` (`HH` is its hexadecimal value),
+ *      which JSON parsers read as the 4 characters `\xHH`.
  * @note This is designed for debugging.
  *      No pretty printing feature is provided, please use other JSON pretty printing tools.
  */

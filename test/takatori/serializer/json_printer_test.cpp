@@ -2,6 +2,8 @@
 
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -52,6 +54,83 @@ TEST_F(json_printer_test, string_multibyte) {
     json_printer printer { buf };
     printer.string("\u3042");
     EXPECT_EQ(buf.str(), "\"\u3042\"");
+}
+
+TEST_F(json_printer_test, string_control_c0) {
+    json_printer printer { buf };
+    printer.string({ "\x00\x01\x1f", 3 });
+    EXPECT_EQ(buf.str(), R"("\u0000\u0001\u001f")");
+}
+
+TEST_F(json_printer_test, string_control_del) {
+    json_printer printer { buf };
+    printer.string("\x7e\x7f");
+    EXPECT_EQ(buf.str(), R"("~\u007f")");
+}
+
+TEST_F(json_printer_test, string_control_c1) {
+    json_printer printer { buf };
+    // U+0080, U+0085, U+009F
+    printer.string("\xc2\x80" "\xc2\x85" "\xc2\x9f");
+    EXPECT_EQ(buf.str(), R"("\u0080\u0085\u009f")");
+}
+
+TEST_F(json_printer_test, string_multibyte_boundary) {
+    // both ends of each sequence length, and around the surrogates
+    for (std::string s : {
+            "\xc2\xa0", // U+00A0: next to C1 control characters
+            "\xdf\xbf", // U+07FF
+            "\xe0\xa0\x80", // U+0800
+            "\xed\x9f\xbf", // U+D7FF
+            "\xee\x80\x80", // U+E000
+            "\xef\xbf\xbf", // U+FFFF
+            "\xf0\x90\x80\x80", // U+10000
+            "\xf4\x8f\xbf\xbf", // U+10FFFF
+    }) {
+        std::ostringstream out;
+        json_printer printer { out };
+        printer.string(s);
+        EXPECT_EQ(out.str(), "\"" + s + "\"");
+    }
+}
+
+TEST_F(json_printer_test, string_invalid_utf8) {
+    using namespace std::string_literals;
+    for (auto&& [input, expected] : std::vector<std::pair<std::string, std::string>> {
+            // continuation byte without head
+            { "a\x81" "b"s, R"("a\\x81b")" },
+            // never appear in UTF-8
+            { "a\xff" "b"s, R"("a\\xffb")" },
+            // truncated by the end of string
+            { "a\xe3\x81"s, R"("a\\xe3\\x81")" },
+            // truncated by the following character
+            { "\xe3\x81" "b"s, R"("\\xe3\\x81b")" },
+            { "\xe3\xe3\x81\x82"s, "\"\\\\xe3\xe3\x81\x82\"" },
+            // overlong
+            { "\xc0\x80"s, R"("\\xc0\\x80")" },
+            { "\xe0\x80\x80"s, R"("\\xe0\\x80\\x80")" },
+            { "\xf0\x80\x80\x80"s, R"("\\xf0\\x80\\x80\\x80")" },
+            // surrogate
+            { "\xed\xa0\x80"s, R"("\\xed\\xa0\\x80")" },
+            { "\xed\xbf\xbf"s, R"("\\xed\\xbf\\xbf")" },
+            // exceeds U+10FFFF
+            { "\xf4\x90\x80\x80"s, R"("\\xf4\\x90\\x80\\x80")" },
+    }) {
+        std::ostringstream out;
+        json_printer printer { out };
+        printer.string(input);
+        EXPECT_EQ(out.str(), expected);
+    }
+}
+
+TEST_F(json_printer_test, property_name_escape) {
+    json_printer printer { buf };
+    printer.struct_begin();
+    printer.property_begin("\x7f");
+    printer.integer(1);
+    printer.property_end();
+    printer.struct_end();
+    EXPECT_EQ(buf.str(), R"({"\u007f":1})");
 }
 
 TEST_F(json_printer_test, boolean) {
