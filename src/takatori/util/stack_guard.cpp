@@ -15,14 +15,16 @@
 #include <boost/context/protected_fixedsize_stack.hpp>
 #include <boost/context/stack_traits.hpp>
 
-// AddressSanitizer fiber annotations, only if its public header is available.
+// AddressSanitizer annotations (fiber switching and unpoisoning), only if its public headers are available.
 // The functions are weak references, so that they are called only if the ASan runtime is in the process,
 // even if this library itself is not built with ASan.
-// Without the header (e.g. clang without compiler-rt), the compiler cannot build ASan programs,
+// Without the headers (e.g. clang without compiler-rt), the compiler cannot build ASan programs,
 // so the annotations are just omitted.
 #if defined(__has_include)
-#if __has_include(<sanitizer/common_interface_defs.h>)
+#if __has_include(<sanitizer/common_interface_defs.h>) && __has_include(<sanitizer/asan_interface.h>)
+#include <sanitizer/asan_interface.h>
 #include <sanitizer/common_interface_defs.h>
+#pragma weak __asan_unpoison_memory_region
 #pragma weak __sanitizer_start_switch_fiber
 #pragma weak __sanitizer_finish_switch_fiber
 #define TAKATORI_STACK_GUARD_ASAN_ANNOTATIONS
@@ -87,6 +89,27 @@ void finish_switch_stack(
 #if defined(TAKATORI_STACK_GUARD_ASAN_ANNOTATIONS)
     if (&::__sanitizer_finish_switch_fiber != nullptr) {
         ::__sanitizer_finish_switch_fiber(fake_stack_save, bottom_old, size_old);
+    }
+#endif
+}
+
+/**
+ * @brief clears the ASan poison (if present) on the given stack, after the stack is no longer used.
+ * @details The functions that switch away without returning (e.g. the entry frames of the fiber)
+ *      never clear the poison of their local variables, and some versions of ASan (e.g. GCC 11)
+ *      keep it even after the stack is unmapped.
+ *      Then, other memory mapped later at the same address is reported as a stack buffer underflow.
+ * @param bottom the lowest address of the stack
+ * @param size the size of the stack
+ * @note This is not instrumented by ASan, like the other annotation functions.
+ */
+[[gnu::no_sanitize_address]]
+void clear_stack_poison(
+        [[maybe_unused]] void const* bottom,
+        [[maybe_unused]] std::size_t size) noexcept {
+#if defined(TAKATORI_STACK_GUARD_ASAN_ANNOTATIONS)
+    if (&::__asan_unpoison_memory_region != nullptr) {
+        ::__asan_unpoison_memory_region(bottom, size);
     }
 #endif
 }
@@ -190,6 +213,8 @@ void run_on_stack(ctx::stack_context const& stack, std::size_t margin, void (*en
         std::move(callee).resume();
         // (4) back on the caller's stack
         finish_switch_stack(caller_fake_stack, nullptr, nullptr);
+        // (5) the guarded stack is no longer used: it may be released or reused
+        clear_stack_poison(bottom, stack.size);
     }
     if (exception) {
         std::rethrow_exception(exception);

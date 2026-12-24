@@ -10,6 +10,23 @@
 
 #include <gtest/gtest.h>
 
+#if defined(__SANITIZE_ADDRESS__)
+#define TAKATORI_TESTING_ASAN
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TAKATORI_TESTING_ASAN
+#endif
+#endif
+
+#if defined(TAKATORI_TESTING_ASAN)
+#include <cerrno>
+#include <cstdint>
+
+#include <sanitizer/asan_interface.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
+
 namespace takatori::util {
 
 class stack_guard_test : public ::testing::Test {
@@ -360,5 +377,28 @@ TEST_F(stack_guard_test, too_large) {
     EXPECT_THROW(run_with_stack_guard([] {}, 2 * 1024 * mib + 1), std::invalid_argument);
     EXPECT_FALSE(is_stack_guard_active());
 }
+
+#if defined(TAKATORI_TESTING_ASAN)
+TEST_F(stack_guard_test, no_poison_after_release) {
+    // ASan must not keep the poison on the released stack: otherwise, it reports the memory mapped later
+    // at the same address (functions that switch away without returning leave their poison).
+    // This poisons an unused part of the stack instead of relying on such functions,
+    // and fails only if ASan keeps the poison after unmapping (e.g. GCC 11); other versions clear it by themselves.
+    constexpr std::size_t poison_size = 64;
+    char* poisoned = nullptr;
+    run_with_stack_guard([&] {
+        // below the current frame: not used by the functions which return normally
+        poisoned = static_cast<char*>(__builtin_frame_address(0)) - 16 * kib; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        ::__asan_poison_memory_region(poisoned, poison_size);
+    });
+    auto page = static_cast<std::uintptr_t>(::sysconf(_SC_PAGESIZE));
+    auto* page_begin = reinterpret_cast<void*>(reinterpret_cast<std::uintptr_t>(poisoned) & ~(page - 1)); // NOLINT
+    // Linux: msync() fails with ENOMEM if the page is not mapped
+    if (::msync(page_begin, page, MS_ASYNC) == 0 || errno != ENOMEM) {
+        GTEST_SKIP() << "the address of the released stack is already mapped again";
+    }
+    EXPECT_EQ(::__asan_region_is_poisoned(poisoned, poison_size), nullptr);
+}
+#endif
 
 } // namespace takatori::util
