@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <takatori/document/basic_document.h>
+
 #include <takatori/relation/test_utils.h>
 
 #include <takatori/relation/filter.h>
@@ -87,6 +89,22 @@ TEST_F(graph_merger_test, multi_outputs) {
     EXPECT_EQ(&d2->owner(), &h);
     EXPECT_EQ(d1->output_ports()[0].opposite().get(), &d2->input());
     EXPECT_EQ(d1->output_ports()[1].opposite().get(), &d3->input());
+}
+
+TEST_F(graph_merger_test, region) {
+    document::basic_document doc { "testing", "0123456789" };
+    G g;
+    auto&& s1 = g.insert(filter { constant(1) });
+    s1.region() = document::region { doc, 2, 5 };
+
+    G h;
+    graph_merger m { h };
+    m.add(g);
+    m.resolve();
+
+    auto d1 = m.find(s1);
+    ASSERT_TRUE(d1);
+    EXPECT_EQ(d1->region(), s1.region());
 }
 
 TEST_F(graph_merger_test, move) {

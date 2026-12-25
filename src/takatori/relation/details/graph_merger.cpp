@@ -13,6 +13,8 @@ graph_merger& graph_merger::add(graph_merger::graph_type const& source) {
     destination_.reserve(source.size() + destination_.size());
     for (auto&& s : source) {
         auto&& d = destination_.insert(s);
+        // NOTE: cloning operators does not keep their regions
+        d.region() = s.region();
         mappings_.emplace(std::addressof(s), std::addressof(d));
     }
     return *this;

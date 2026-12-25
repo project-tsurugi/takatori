@@ -24,6 +24,8 @@ using const_consumer_type = std::function<void(expression const&)>;
 /**
  * @brief merges expressions in the source graph into the destination.
  * @details this may create a copy of each expression in source, but reorganize the connections between expressions.
+ *      The copies of the relational expressions keep their document regions,
+ *      but the scalar expressions in them do not.
  * @param source the source graph
  * @param destination the destination graph
  * @see graph_type::merge()
