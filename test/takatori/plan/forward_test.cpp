@@ -24,6 +24,7 @@ TEST_F(forward_test, simple) {
     EXPECT_EQ(s.output_columns().size(), 0);
     EXPECT_EQ(s.row_slice(), row_slice {});
     EXPECT_EQ(s.ordering(), forward::ordering_type {});
+    EXPECT_FALSE(s.blocking());
 }
 
 TEST_F(forward_test, row_slice) {
@@ -109,6 +110,35 @@ TEST_F(forward_test, equals_ordering) {
     forward c { row_slice { {}, 5 }, { forward_ordering::respect_input } };
     EXPECT_NE(a, b);
     EXPECT_EQ(b, c);
+}
+
+TEST_F(forward_test, blocking) {
+    forward s {};
+    s.blocking(true);
+    EXPECT_TRUE(s.blocking());
+    s.blocking(false);
+    EXPECT_FALSE(s.blocking());
+}
+
+TEST_F(forward_test, equals_blocking) {
+    forward a {};
+    forward b {};
+    b.blocking(true);
+    forward c {};
+    c.blocking(true);
+    EXPECT_NE(a, b);
+    EXPECT_EQ(b, c);
+}
+
+TEST_F(forward_test, clone_blocking) {
+    forward s {};
+    s.blocking(true);
+
+    auto copy = util::clone_unique(s);
+    EXPECT_TRUE(copy->blocking());
+
+    auto move = util::clone_unique(std::move(s));
+    EXPECT_TRUE(move->blocking());
 }
 
 TEST_F(forward_test, columns) {
@@ -204,6 +234,8 @@ TEST_F(forward_test, output) {
                     forward_ordering::preserve_output,
             },
     };
+
+    s.blocking(true);
 
     std::cout << s << std::endl;
 }

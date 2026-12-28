@@ -43,7 +43,9 @@ forward::forward(util::clone_tag_t, forward const& other) :
             other.row_slice_,
             other.ordering_,
     }
-{}
+{
+    blocking_ = other.blocking_;
+}
 
 forward::forward(util::clone_tag_t, forward&& other) :
     forward {
@@ -51,7 +53,9 @@ forward::forward(util::clone_tag_t, forward&& other) :
             std::move(other.row_slice_),
             other.ordering_,
     }
-{}
+{
+    blocking_ = other.blocking_;
+}
 
 step_kind forward::kind() const noexcept {
     return tag;
@@ -97,13 +101,23 @@ forward::ordering_type const& forward::ordering() const noexcept {
     return ordering_;
 }
 
+bool forward::blocking() const noexcept {
+    return blocking_;
+}
+
+forward& forward::blocking(bool enabled) noexcept {
+    blocking_ = enabled;
+    return *this;
+}
+
 bool operator==(forward const& a, forward const& b) noexcept {
     if (std::addressof(a) == std::addressof(b)) {
         return true;
     }
     return a.columns() == b.columns()
         && a.row_slice() == b.row_slice()
-        && a.ordering() == b.ordering();
+        && a.ordering() == b.ordering()
+        && a.blocking() == b.blocking();
 }
 
 bool operator!=(forward const& a, forward const& b) noexcept {
@@ -114,7 +128,8 @@ std::ostream& operator<<(std::ostream& out, forward const& value) {
     return out << value.kind() << "("
                << "columns=" << util::print_support { value.columns() } << ", "
                << "row_slice=" << value.row_slice() << ", "
-               << "ordering=" << value.ordering() << ")";
+               << "ordering=" << value.ordering() << ", "
+               << "blocking=" << value.blocking() << ")";
 }
 
 bool forward::equals(step const& other) const noexcept {

@@ -126,6 +126,27 @@ public:
     [[nodiscard]] ordering_type const& ordering() const noexcept;
 
     /**
+     * @brief returns whether or not this exchange blocks the downstream until all upstream processes are completed.
+     * @details If this is `true`, the downstream processes never obtain any rows from this exchange
+     *      until all upstream processes are completed, even if the rows in the slice are already available
+     *      (see row_slice()).
+     *      Otherwise, the downstream processes may start before the upstream processes are completed,
+     *      and they may run concurrently.
+     *      This does not affect the output relation of this exchange, including its row order (see ordering()).
+     * @return true if this exchange blocks the downstream
+     * @return false otherwise (default)
+     */
+    [[nodiscard]] bool blocking() const noexcept;
+
+    /**
+     * @brief sets whether or not this exchange blocks the downstream until all upstream processes are completed.
+     * @param enabled true to block the downstream, otherwise false
+     * @return this
+     * @see blocking()
+     */
+    forward& blocking(bool enabled) noexcept;
+
+    /**
      * @brief returns whether the two elements are equivalent.
      * @details this don't compare upstream processes nor downstream processes.
      * @details This operation does not consider which the input/output ports are connected to.
@@ -163,6 +184,7 @@ private:
     std::vector<descriptor::variable> columns_ {};
     row_slice_type row_slice_;
     ordering_type ordering_ {};
+    bool blocking_ { false };
 };
 
 } // namespace takatori::plan

@@ -33,6 +33,10 @@ void step_property_scanner::operator()(plan::forward const& element) {
     }
     acceptor_.array_end();
     acceptor_.property_end();
+
+    acceptor_.property_begin("blocking"sv);
+    acceptor_.boolean(element.blocking());
+    acceptor_.property_end();
 }
 
 void step_property_scanner::operator()(plan::group const& element) {
