@@ -248,6 +248,7 @@ add_library(takatori
     takatori/util/exception.cpp
     takatori/util/fail.cpp
     takatori/util/stack_guard.cpp
+    takatori/util/stacktrace.cpp
     takatori/util/string_builder.cpp
 )
 
