@@ -44,16 +44,24 @@ set(Boost_USE_MULTITHREADED ON)
 set(Boost_USE_STATIC_RUNTIME OFF)
 find_package(Boost 1.65
     COMPONENTS container
-    OPTIONAL_COMPONENTS context stacktrace_backtrace stacktrace_basic
+    OPTIONAL_COMPONENTS context
     REQUIRED)
-if(Boost_STACKTRACE_BACKTRACE_FOUND
+
+# Boost.Stacktrace is used as header-only, and its libraries are not linked.
+# With libbacktrace, stacktraces are printed with source locations,
+# but only Boost 1.81 or later can share one symbolization state in the process
+# (BOOST_STACKTRACE_BACKTRACE_FORCE_STATIC): older ones keep a state for each thread and never release it.
+# The header of Boost warns that sharing the state may crash (GCC bug 87653), but it was fixed by GCC 9.
+# NOTE: sharksfin has the same condition, and they must agree because both are loaded into the same process.
+find_package(libbacktrace)
+if(libbacktrace_FOUND
+   AND Boost_VERSION_STRING VERSION_GREATER_EQUAL "1.81.0"
    AND (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang"))
-    set(boost_stacktrace_component stacktrace_backtrace)
-elseif(Boost_STACKTRACE_BASIC_FOUND)
-    set(boost_stacktrace_component stacktrace_basic)
+    set(stacktrace_backend backtrace)
 else()
-    message(FATAL_ERROR "No usable Boost stacktrace component")
+    set(stacktrace_backend basic)
 endif()
+message(STATUS "stacktrace backend: ${stacktrace_backend}")
 
 if(ENABLE_STACK_GUARD AND Boost_VERSION_STRING VERSION_LESS "1.67.0")
     # the stack guard requires fiber of Boost.Context, which is available since Boost 1.67

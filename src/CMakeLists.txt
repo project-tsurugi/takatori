@@ -281,18 +281,18 @@ target_compile_definitions(takatori
     PUBLIC BOOST_ENABLE_ASSERT_DEBUG_HANDLER
 )
 
-if (boost_stacktrace_component STREQUAL "stacktrace_backtrace")
+target_link_libraries(takatori
+    PUBLIC ${CMAKE_DL_LIBS}
+)
+if (stacktrace_backend STREQUAL "backtrace")
+    # NOTE: link by the name, as libbacktrace is in the compiler's implicit link directories (see Findlibbacktrace.cmake)
     target_link_libraries(takatori
-        PUBLIC Boost::stacktrace_backtrace
-        PUBLIC ${CMAKE_DL_LIBS}
+        PUBLIC backtrace
     )
+    # NOTE: every module using Boost.Stacktrace in a process must agree on these definitions
     target_compile_definitions(takatori
         PUBLIC BOOST_STACKTRACE_USE_BACKTRACE
-    )
-else()
-    target_link_libraries(takatori
-        PUBLIC Boost::stacktrace_basic
-        PUBLIC ${CMAKE_DL_LIBS}
+        PUBLIC BOOST_STACKTRACE_BACKTRACE_FORCE_STATIC
     )
 endif()
 
