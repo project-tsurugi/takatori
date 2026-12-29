@@ -16,7 +16,7 @@ git submodule update --init --recursive
 ```dockerfile
 FROM ubuntu:22.04
 
-RUN apt update -y && apt install -y git build-essential cmake ninja-build libboost-container-dev libboost-context-dev libboost-stacktrace-dev libicu-dev flex bison
+RUN apt update -y && apt install -y git build-essential cmake ninja-build libboost-container-dev libboost-context-dev libicu-dev flex bison
 ```
 
 optional packages:
@@ -24,6 +24,9 @@ optional packages:
 * `doxygen`
 * `graphviz`
 * `clang-tidy-14`
+
+> [!NOTE]
+> Stacktraces are printed with source locations only if both Boost `>= 1.81` and `libbacktrace` bundled with GCC (`libbacktrace.a` and `backtrace.h`) are available. Otherwise (e.g. in Ubuntu 22.04, which has Boost 1.74), they only have the names of exported functions.
 
 ### Install dependent modules
 

@@ -15,6 +15,7 @@ namespace boost {
     if (msg != nullptr) {
         std::cerr << " : " << msg;
     }
+    // NOTE: does not use takatori::util::stacktrace, not to wait for the other threads just before aborting
     std::cerr << '\n'
               << trace
               << '\n'
