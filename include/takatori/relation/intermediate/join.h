@@ -3,6 +3,7 @@
 #include <array>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <utility>
 
@@ -12,6 +13,8 @@
 
 #include "../details/search_key_element.h"
 #include "../details/range_endpoint.h"
+
+#include "join_hint.h"
 
 #include <takatori/scalar/expression.h>
 
@@ -52,6 +55,7 @@ public:
      *      The each key must be a column of the left input relation,
      *      and each `value` cannot include any variables came from the left input
      * @param condition the extra join condition expression,
+     * @param hint the optional optimizer hint to choose the join method
      * @note `lower` and `upper` are designed for optimizers.
      *      If `lower` or `upper` are present, optimizers will generate a more effective execution plan for its bounds.
      *      Otherwise, the operator will be replaced with a simple nested loop join.
@@ -60,25 +64,30 @@ public:
             operator_kind_type operator_kind,
             endpoint lower,
             endpoint upper,
-            std::unique_ptr<scalar::expression> condition) noexcept;
+            std::unique_ptr<scalar::expression> condition,
+            std::optional<join_hint> hint = {}) noexcept;
 
     /**
      * @brief creates a new object.
      * @param operator_kind the join kind
      * @param condition the join condition expression, or null to perform cross join
+     * @param hint the optional optimizer hint to choose the join method
      */
     explicit join(
             operator_kind_type operator_kind,
-            std::unique_ptr<scalar::expression> condition) noexcept;
+            std::unique_ptr<scalar::expression> condition,
+            std::optional<join_hint> hint = {}) noexcept;
 
     /**
      * @brief creates a new object.
      * @param operator_kind the join kind
      * @param condition the join condition expression, or empty to perform cross join
+     * @param hint the optional optimizer hint to choose the join method
      */
     explicit join(
             operator_kind_type operator_kind,
-            util::rvalue_ptr<scalar::expression> condition = {}) noexcept;
+            util::rvalue_ptr<scalar::expression> condition = {},
+            std::optional<join_hint> hint = {}) noexcept;
 
     /**
      * @brief creates a new object.
@@ -193,6 +202,16 @@ public:
     [[nodiscard]] util::ownership_reference<scalar::expression> ownership_condition() noexcept;
 
     /**
+     * @brief returns the optimizer hint to choose the join method.
+     * @return the optimizer hint
+     * @return empty if it is not specified
+     */
+    [[nodiscard]] std::optional<join_hint>& hint() noexcept;
+
+    /// @copydoc hint()
+    [[nodiscard]] std::optional<join_hint> const& hint() const noexcept;
+
+    /**
      * @brief returns whether or not the two elements are equivalent.
      * @details This operation does not consider which the input/output ports are connected to.
      * @param a the first element
@@ -231,6 +250,7 @@ private:
     endpoint lower_;
     endpoint upper_;
     std::unique_ptr<scalar::expression> condition_;
+    std::optional<join_hint> hint_ {};
 
     static inline constexpr std::size_t left_index = 0;
     static inline constexpr std::size_t right_index = left_index + 1;

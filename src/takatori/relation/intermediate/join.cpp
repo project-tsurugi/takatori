@@ -5,6 +5,7 @@
 
 #include <takatori/util/clonable.h>
 #include <takatori/util/downcast.h>
+#include <takatori/util/optional_print_support.h>
 #include <takatori/util/vector_print_support.h>
 
 namespace takatori::relation::intermediate {
@@ -14,50 +15,62 @@ join::join(
         operator_kind_type operator_kind,
         endpoint lower,
         endpoint upper,
-        std::unique_ptr<scalar::expression> condition) noexcept
-    : inputs_({
-        input_port_type { *this, left_index },
-        input_port_type { *this, right_index },
-    })
-    , output_(*this, 0)
-    , operator_kind_(operator_kind)
-    , lower_(tree::bless_element(*this, std::move(lower)))
-    , upper_(tree::bless_element(*this, std::move(upper)))
-    , condition_(tree::bless_element(*this, std::move(condition)))
+        std::unique_ptr<scalar::expression> condition,
+        std::optional<join_hint> hint) noexcept :
+    inputs_ {
+            input_port_type { *this, left_index },
+            input_port_type { *this, right_index },
+    },
+    output_ { *this, 0 },
+    operator_kind_ { operator_kind },
+    lower_ { tree::bless_element(*this, std::move(lower)) },
+    upper_ { tree::bless_element(*this, std::move(upper)) },
+    condition_ { tree::bless_element(*this, std::move(condition)) },
+    hint_ { std::move(hint) }
 {}
 
 join::join(
         operator_kind_type operator_kind,
-        std::unique_ptr<scalar::expression> condition) noexcept
-    : join(
-        operator_kind,
-        decltype(lower_) {},
-        decltype(upper_) {},
-        std::move(condition))
-{}
-
-join::join(
-        operator_kind_type operator_kind,
-        util::rvalue_ptr<scalar::expression> condition) noexcept
-    : join(
+        std::unique_ptr<scalar::expression> condition,
+        std::optional<join_hint> hint) noexcept :
+    join {
             operator_kind,
-            util::clone_unique(condition))
+            endpoint {},
+            endpoint {},
+            std::move(condition),
+            std::move(hint),
+    }
 {}
 
-join::join(util::clone_tag_t, join const& other)
-    : join(
+join::join(
+        operator_kind_type operator_kind,
+        util::rvalue_ptr<scalar::expression> condition,
+        std::optional<join_hint> hint) noexcept :
+    join {
+            operator_kind,
+            util::clone_unique(condition),
+            std::move(hint),
+    }
+{}
+
+join::join(util::clone_tag_t, join const& other) :
+    join {
             other.operator_kind_,
             endpoint { util::clone_tag, other.lower_ },
             endpoint { util::clone_tag, other.upper_ },
-            tree::forward(other.condition_))
+            tree::forward(other.condition_),
+            other.hint_,
+    }
 {}
 
-join::join(util::clone_tag_t, join&& other)
-    : join(
+join::join(util::clone_tag_t, join&& other) :
+    join {
             other.operator_kind_,
             endpoint { util::clone_tag, std::move(other.lower_) },
             endpoint { util::clone_tag, std::move(other.upper_) },
-            tree::forward(std::move(other.condition_)))
+            tree::forward(std::move(other.condition_)),
+            std::move(other.hint_),
+    }
 {}
 
 expression_kind join::kind() const noexcept {
@@ -157,11 +170,20 @@ util::ownership_reference<scalar::expression> join::ownership_condition() noexce
     return tree::ownership_element(*this, condition_);
 }
 
+std::optional<join_hint>& join::hint() noexcept {
+    return hint_;
+}
+
+std::optional<join_hint> const& join::hint() const noexcept {
+    return hint_;
+}
+
 bool operator==(join const& a, join const& b) noexcept {
     return a.operator_kind() == b.operator_kind()
         && a.lower() == b.lower()
         && a.upper() == b.upper()
-        && a.condition() == b.condition();
+        && a.condition() == b.condition()
+        && a.hint() == b.hint();
 }
 
 bool operator!=(join const& a, join const& b) noexcept {
@@ -173,7 +195,8 @@ std::ostream& operator<<(std::ostream& out, join const& value) {
                << "operator_kind=" << value.operator_kind() << ", "
                << "lower=" << value.lower() << ", "
                << "upper=" << value.upper() << ", "
-               << "condition=" << value.condition() << ")";
+               << "condition=" << value.condition() << ", "
+               << "hint=" << util::print_support { value.hint() } << ")";
 }
 
 bool join::equals(expression const& other) const noexcept {

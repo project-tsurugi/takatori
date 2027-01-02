@@ -205,6 +205,12 @@ void relation_expression_property_scanner::operator()(relation::intermediate::jo
     acceptor_.property_begin("condition"sv);
     accept(element.condition());
     acceptor_.property_end();
+
+    acceptor_.property_begin("hint"sv);
+    if (auto&& hint = element.hint()) {
+        accept(*hint);
+    }
+    acceptor_.property_end();
 }
 
 void relation_expression_property_scanner::operator()(relation::intermediate::aggregate const& element) {
@@ -366,6 +372,24 @@ void relation_expression_property_scanner::accept_foreach(Sequence&& sequence) {
         accept(v);
     }
     acceptor_.array_end();
+}
+
+void relation_expression_property_scanner::accept(relation::intermediate::join_hint const& element) {
+    acceptor_.struct_begin();
+
+    acceptor_.property_begin("kind"sv);
+    accept(element.kind());
+    acceptor_.property_end();
+
+    acceptor_.property_begin("index_kind"sv);
+    accept(element.index_kind());
+    acceptor_.property_end();
+
+    acceptor_.property_begin("index"sv);
+    accept(element.index());
+    acceptor_.property_end();
+
+    acceptor_.struct_end();
 }
 
 void relation_expression_property_scanner::accept(relation::details::apply_column const& element) {

@@ -129,6 +129,7 @@ add_library(takatori
 
     # relation - join
     takatori/relation/intermediate/join.cpp
+    takatori/relation/intermediate/join_hint.cpp
     takatori/relation/join_find.cpp
     takatori/relation/join_scan.cpp
     takatori/relation/apply.cpp

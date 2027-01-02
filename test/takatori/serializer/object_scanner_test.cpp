@@ -664,6 +664,17 @@ TEST_F(object_scanner_test, relation_join_relation) {
     print(expr);
 }
 
+TEST_F(object_scanner_test, relation_join_relation_hint) {
+    using relation::intermediate::join;
+    using relation::intermediate::join_hint;
+    using relation::intermediate::join_hint_kind;
+    join expr { relation::join_kind::inner };
+    expr.hint() = join_hint { join_hint_kind::shuffle_join };
+    print(expr);
+    expr.hint() = join_hint { join_hint_kind::index_join, tabledesc("I0") };
+    print(expr);
+}
+
 TEST_F(object_scanner_test, relation_aggregate_relation) {
     print(relation::intermediate::aggregate {
             {
