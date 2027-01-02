@@ -36,7 +36,7 @@ public:
     /**
      * @brief creates a new object.
      * @param size the number of output targets
-     * @param stop_with_primary whether or not this can stop when the primary output stops
+     * @param stop_with_primary whether or not the secondary outputs need only the rows required by the primary output
      * @throws std::invalid_argument if the number of output targets is 0
      * @see stop_with_primary()
      */
@@ -105,24 +105,25 @@ public:
     [[nodiscard]] util::sequence_view<output_port_type const> secondary_outputs() const noexcept;
 
     /**
-     * @brief returns whether or not this can stop when the primary output stops.
-     * @details If this is enabled, this operator may stop processing the whole input,
-     *      including passing rows to the secondary outputs,
-     *      when the downstream of the primary output no longer requires any rows (e.g. early stop by row count).
-     *      That is, the secondary outputs need only the rows which the downstream of the primary output requires,
-     *      and the result does not change even if the secondary outputs receive fewer rows.
-     *      For the same reason, the input relation may be narrowed to the rows
-     *      which the downstream of the primary output requires.
-     *      Note that, it is still correct to pass all rows to every output even if this is enabled.
-     * @return true if this can stop when the primary output stops
+     * @brief returns whether or not the secondary outputs need only the rows required by the primary output.
+     * @details If this is enabled, the result does not change even if the secondary outputs do not receive
+     *      the rows which the downstream of the primary output does not require.
+     *      Then, the following operations are allowed:
+     *      - narrowing the input relation to the rows which the downstream of the primary output requires
+     *        (e.g. moving `filter` or `limit` in the downstream of the primary output to the upstream of this operator)
+     *      - stopping this operator entirely, including passing rows to the secondary outputs,
+     *        when the downstream of the primary output no longer requires any rows (e.g. early stop by row count)
+     *
+     *      Note that these are optional; it is still correct to pass all rows to every output even if this is enabled.
+     * @return true if the secondary outputs need only the rows required by the primary output
      * @return false if every output always receives all rows of the input (default)
      * @see primary_output()
      */
     [[nodiscard]] bool stop_with_primary() const noexcept;
 
     /**
-     * @brief sets whether or not this can stop when the primary output stops.
-     * @param enabled whether or not this can stop when the primary output stops
+     * @brief sets whether or not the secondary outputs need only the rows required by the primary output.
+     * @param enabled true if the secondary outputs need only the rows required by the primary output
      * @return this
      * @see stop_with_primary()
      */
